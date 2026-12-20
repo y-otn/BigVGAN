@@ -512,8 +512,16 @@ def train(rank, a, h):
 
             loss_disc_all = loss_disc_s + loss_disc_f
 
-            # Set clip_grad_norm value
-            clip_grad_norm = h.get("clip_grad_norm", 1000.0)  # Default to 1000
+            # Set clip_grad_norm value dynamically based on training steps
+            if h.get("clip_grad_norm_init", None) is not None and h.get("clip_grad_norm_init_steps", None) is not None:
+                if steps < h.clip_grad_norm_init_steps:
+                    clip_grad_norm = h.clip_grad_norm_init
+                else:
+                    clip_grad_norm = h.get("clip_grad_norm", 500.0)
+                    if steps == h.clip_grad_norm_init_steps and rank == 0:
+                        print(f"[INFO] Switching clip_grad_norm from {h.clip_grad_norm_init} to {clip_grad_norm} at step {steps}")
+            else:
+                clip_grad_norm = h.get("clip_grad_norm", 1000.0)  # Default to 1000
 
             # Whether to freeze D for initial training steps
             if steps >= a.freeze_step:
