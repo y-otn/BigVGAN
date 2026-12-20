@@ -148,9 +148,12 @@ def get_dataset_filelist(a):
     validation_files = []
     list_unseen_validation_files = []
 
+    # Use .npy extension for fine-tuning (fractional sampling rate support), .wav for normal training
+    ext = ".npy" if a.fine_tuning else ".wav"
+
     with open(a.input_training_file, "r", encoding="utf-8") as fi:
         training_files = [
-            os.path.join(a.input_wavs_dir, x.split("|")[0] + ".wav")
+            os.path.join(a.input_wavs_dir, x.split("|")[0] + ext)
             for x in fi.read().split("\n")
             if len(x) > 0
         ]
@@ -158,7 +161,7 @@ def get_dataset_filelist(a):
 
     with open(a.input_validation_file, "r", encoding="utf-8") as fi:
         validation_files = [
-            os.path.join(a.input_wavs_dir, x.split("|")[0] + ".wav")
+            os.path.join(a.input_wavs_dir, x.split("|")[0] + ext)
             for x in fi.read().split("\n")
             if len(x) > 0
         ]
@@ -167,7 +170,7 @@ def get_dataset_filelist(a):
     for i in range(len(a.list_input_unseen_validation_file)):
         with open(a.list_input_unseen_validation_file[i], "r", encoding="utf-8") as fi:
             unseen_validation_files = [
-                os.path.join(a.list_input_unseen_wavs_dir[i], x.split("|")[0] + ".wav")
+                os.path.join(a.list_input_unseen_wavs_dir[i], x.split("|")[0] + ext)
                 for x in fi.read().split("\n")
                 if len(x) > 0
             ]
@@ -237,13 +240,14 @@ class MelDataset(torch.utils.data.Dataset):
         try:
             filename = self.audio_files[index]
 
-            # Use librosa.load that ensures loading waveform into mono with [-1, 1] float values
-            # Audio is ndarray with shape [T_time]. Disable auto-resampling here to minimize overhead
-            # The on-the-fly resampling during training will be done only for the obtained random chunk
-            audio, source_sampling_rate = librosa.load(filename, sr=None, mono=True)
-
             # Main logic that uses <mel, audio> pair for training BigVGAN
             if not self.fine_tuning:
+
+                # Use librosa.load that ensures loading waveform into mono with [-1, 1] float values
+                # Audio is ndarray with shape [T_time]. Disable auto-resampling here to minimize overhead
+                # The on-the-fly resampling during training will be done only for the obtained random chunk
+                audio, source_sampling_rate = librosa.load(filename, sr=None, mono=True)
+
                 if self.split:  # Training step
                     # Obtain randomized audio chunk
                     if source_sampling_rate != self.sampling_rate:
@@ -318,11 +322,8 @@ class MelDataset(torch.utils.data.Dataset):
 
             # Fine-tuning logic that uses pre-computed mel. Example: Using TTS model-generated mel as input
             else:
-                # For fine-tuning, assert that the waveform is in the defined sampling_rate
-                # Fine-tuning won't support on-the-fly resampling to be fool-proof (the dataset should have been prepared properly)
-                assert (
-                    source_sampling_rate == self.sampling_rate
-                ), f"For fine_tuning, waveform must be in the spcified sampling rate {self.sampling_rate}, got {source_sampling_rate}"
+                # Load audio from .npy file
+                audio = np.load(filename)
 
                 # Cast ndarray to torch tensor
                 audio = torch.FloatTensor(audio)

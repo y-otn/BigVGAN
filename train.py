@@ -705,12 +705,12 @@ def main():
     parser.add_argument(
         "--list_input_unseen_wavs_dir",
         nargs="+",
-        default=["tests/LibriTTS", "tests/LibriTTS"],
+        default=[],
     )
     parser.add_argument(
         "--list_input_unseen_validation_file",
         nargs="+",
-        default=["tests/LibriTTS/dev-clean.txt", "tests/LibriTTS/dev-other.txt"],
+        default=[],
     )
 
     parser.add_argument("--checkpoint_path", default="exp/bigvgan")

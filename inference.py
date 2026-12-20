@@ -7,6 +7,7 @@ import os
 import argparse
 import json
 import torch
+import numpy as np
 import librosa
 from utils import load_checkpoint
 from meldataset import get_mel_spectrogram
@@ -33,10 +34,15 @@ def inference(a, h):
     generator.remove_weight_norm()
     with torch.no_grad():
         for i, filname in enumerate(filelist):
-            # Load the ground truth audio and resample if necessary
-            wav, sr = librosa.load(
-                os.path.join(a.input_wavs_dir, filname), sr=h.sampling_rate, mono=True, res_type="soxr_vhq"
-            )
+            # Load the ground truth audio
+            if filname.endswith('.npy'):
+                # Load from .npy file (already at h.sampling_rate)
+                wav = np.load(os.path.join(a.input_wavs_dir, filname))
+            else:
+                # Load from .wav file and resample if necessary
+                wav, sr = librosa.load(
+                    os.path.join(a.input_wavs_dir, filname), sr=h.sampling_rate, mono=True, res_type="soxr_vhq"
+                )
             wav = torch.FloatTensor(wav).to(device)
             # Compute mel spectrogram from the ground truth audio
             x = get_mel_spectrogram(wav.unsqueeze(0), generator.h)
