@@ -12,7 +12,7 @@ from torch.nn import Conv2d
 from torch.nn.utils import weight_norm, spectral_norm
 from torchaudio.transforms import Spectrogram, Resample
 
-from env import AttrDict
+from env import AttrDict, get_resample_ratio
 from utils import get_padding
 import typing
 from typing import Optional, List, Union, Dict, Tuple
@@ -503,7 +503,8 @@ class DiscriminatorCQT(nn.Module):
         )
 
         self.activation = torch.nn.LeakyReLU(negative_slope=0.1)
-        self.resample = Resample(orig_freq=self.fs, new_freq=self.fs * 2)
+        old_sr, new_sr = get_resample_ratio(self.fs, self.fs * 2)
+        self.resample = Resample(orig_freq=old_sr, new_freq=new_sr)
 
         self.cqtd_normalize_volume = self.cfg.get("cqtd_normalize_volume", False)
         if self.cqtd_normalize_volume:

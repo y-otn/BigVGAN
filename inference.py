@@ -12,7 +12,6 @@ from utils import load_checkpoint
 from meldataset import get_mel_spectrogram
 from scipy.io.wavfile import write
 from env import AttrDict
-from meldataset import MAX_WAV_VALUE
 from bigvgan import BigVGAN as Generator
 
 h = None
@@ -36,7 +35,7 @@ def inference(a, h):
         for i, filname in enumerate(filelist):
             # Load the ground truth audio and resample if necessary
             wav, sr = librosa.load(
-                os.path.join(a.input_wavs_dir, filname), sr=h.sampling_rate, mono=True
+                os.path.join(a.input_wavs_dir, filname), sr=h.sampling_rate, mono=True, res_type="soxr_vhq"
             )
             wav = torch.FloatTensor(wav).to(device)
             # Compute mel spectrogram from the ground truth audio
@@ -44,14 +43,16 @@ def inference(a, h):
 
             y_g_hat = generator(x)
 
-            audio = y_g_hat.squeeze()
-            audio = audio * MAX_WAV_VALUE
-            audio = audio.cpu().numpy().astype("int16")
+            audio = y_g_hat.squeeze().cpu().numpy()
+
+            output_sr = h.get("output_sampling_rate", int(round(float(h.sampling_rate))))
+            if h.sampling_rate != output_sr:
+                audio = librosa.resample(audio, orig_sr=float(h.sampling_rate), target_sr=output_sr, res_type="soxr_vhq")
 
             output_file = os.path.join(
                 a.output_dir, os.path.splitext(filname)[0] + "_generated.wav"
             )
-            write(output_file, h.sampling_rate, audio)
+            write(output_file, output_sr, audio)
             print(output_file)
 
 

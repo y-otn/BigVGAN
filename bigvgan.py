@@ -409,7 +409,7 @@ class BigVGAN(
 
         config_path = save_directory / "config.json"
         with open(config_path, "w") as config_file:
-            json.dump(self.h, config_file, indent=4)
+            json.dump(self.h, config_file, indent=4, default=str)
 
     @classmethod
     def _from_pretrained(

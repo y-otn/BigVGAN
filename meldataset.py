@@ -277,6 +277,7 @@ class MelDataset(torch.utils.data.Dataset):
                             audio,
                             orig_sr=source_sampling_rate,
                             target_sr=self.sampling_rate,
+                            res_type="soxr_vhq",
                         )
                         if audio.shape[0] > self.segment_size:
                             # trim last elements to match self.segment_size (e.g., 16385 for 44khz downsampled to 24khz -> 16384)
@@ -289,6 +290,7 @@ class MelDataset(torch.utils.data.Dataset):
                             audio,
                             orig_sr=source_sampling_rate,
                             target_sr=self.sampling_rate,
+                            res_type="soxr_vhq",
                         )
                     # Trim last elements to match audio length to self.hop_size * n for evaluation
                     if (audio.shape[0] % self.hop_size) != 0:

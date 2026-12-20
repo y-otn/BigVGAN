@@ -21,7 +21,8 @@ import torch.multiprocessing as mp
 from torch.distributed import init_process_group
 from torch.nn.parallel import DistributedDataParallel
 from env import AttrDict, build_env
-from meldataset import MelDataset, mel_spectrogram, get_dataset_filelist, MAX_WAV_VALUE
+from meldataset import MelDataset, mel_spectrogram, get_dataset_filelist
+import librosa
 
 from bigvgan import BigVGAN
 from discriminators import (
@@ -45,7 +46,6 @@ from utils import (
     save_checkpoint,
     save_audio,
 )
-import torchaudio as ta
 from pesq import pesq
 from tqdm import tqdm
 import auraloss
@@ -287,8 +287,9 @@ def train(rank, a, h):
         val_pesq_tot = 0
         val_mrstft_tot = 0
 
+        output_sr = h.get("output_sampling_rate", int(float(h.sampling_rate)))
+
         # Modules for evaluation metrics
-        pesq_resampler = ta.transforms.Resample(h.sampling_rate, 16000).cuda()
         loss_mrstft = auraloss.freq.MultiResolutionSTFTLoss(device="cuda")
 
         if a.save_audio:  # Also save audio to disk if --save_audio is set to True
@@ -332,13 +333,11 @@ def train(rank, a, h):
                 ):  # Skips if the name of dataset (in mode string) contains "nonspeech"
 
                     # Resample to 16000 for pesq
-                    y_16k = pesq_resampler(y)
-                    y_g_hat_16k = pesq_resampler(y_g_hat.squeeze(1))
-                    y_int_16k = (y_16k[0] * MAX_WAV_VALUE).short().cpu().numpy()
-                    y_g_hat_int_16k = (
-                        (y_g_hat_16k[0] * MAX_WAV_VALUE).short().cpu().numpy()
-                    )
-                    val_pesq_tot += pesq(16000, y_int_16k, y_g_hat_int_16k, "wb")
+                    y_np = y[0].cpu().numpy()
+                    y_g_hat_np = y_g_hat[0, 0].cpu().numpy()
+                    y_16k = librosa.resample(y_np, orig_sr=float(h.sampling_rate), target_sr=16000, res_type="soxr_vhq")
+                    y_g_hat_16k = librosa.resample(y_g_hat_np, orig_sr=float(h.sampling_rate), target_sr=16000, res_type="soxr_vhq")
+                    val_pesq_tot += pesq(16000, y_16k, y_g_hat_16k, "wb")
 
                 # MRSTFT calculation
                 min_t = min(y.size(-1), y_g_hat.size(-1))
@@ -347,7 +346,13 @@ def train(rank, a, h):
                 # Log audio and figures to Tensorboard
                 if j % a.eval_subsample == 0:  # Subsample every nth from validation set
                     if steps >= 0:
-                        sw.add_audio(f"gt_{mode}/y_{j}", y[0], steps, h.sampling_rate)
+                        # Resample for TensorBoard if needed
+                        if h.sampling_rate != output_sr:
+                            y_np = y[0].cpu().numpy()
+                            y_audio = torch.from_numpy(librosa.resample(y_np, orig_sr=float(h.sampling_rate), target_sr=output_sr, res_type="soxr_vhq"))
+                        else:
+                            y_audio = y[0]
+                        sw.add_audio(f"gt_{mode}/y_{j}", y_audio, steps, output_sr)
                         if (
                             a.save_audio
                         ):  # Also save audio to disk if --save_audio is set to True
@@ -360,6 +365,7 @@ def train(rank, a, h):
                                     f"{j:04d}.wav",
                                 ),
                                 h.sampling_rate,
+                                output_sr,
                             )
                         sw.add_figure(
                             f"gt_{mode}/y_spec_{j}",
@@ -367,11 +373,17 @@ def train(rank, a, h):
                             steps,
                         )
 
+                    # Resample for TensorBoard if needed
+                    if h.sampling_rate != output_sr:
+                        y_g_hat_np = y_g_hat[0].cpu().numpy()
+                        y_g_hat_audio = torch.from_numpy(librosa.resample(y_g_hat_np, orig_sr=float(h.sampling_rate), target_sr=output_sr, res_type="soxr_vhq"))
+                    else:
+                        y_g_hat_audio = y_g_hat[0]
                     sw.add_audio(
                         f"generated_{mode}/y_hat_{j}",
-                        y_g_hat[0],
+                        y_g_hat_audio,
                         steps,
-                        h.sampling_rate,
+                        output_sr,
                     )
                     if (
                         a.save_audio
@@ -385,6 +397,7 @@ def train(rank, a, h):
                                 f"{j:04d}.wav",
                             ),
                             h.sampling_rate,
+                            output_sr,
                         )
                     # Spectrogram of synthesized audio
                     y_hat_spec = mel_spectrogram(
@@ -622,6 +635,8 @@ def train(rank, a, h):
 
                 # Validation
                 if steps % a.validation_interval == 0:
+                    output_sr = h.get("output_sampling_rate", int(float(h.sampling_rate)))
+
                     # Plot training input x so far used
                     for i_x in range(x.shape[0]):
                         sw.add_figure(
@@ -629,11 +644,17 @@ def train(rank, a, h):
                             plot_spectrogram(x[i_x].cpu()),
                             steps,
                         )
+                        # Resample for TensorBoard if needed
+                        if h.sampling_rate != output_sr:
+                            y_np = y[i_x][0].cpu().numpy()
+                            y_audio = torch.from_numpy(librosa.resample(y_np, orig_sr=float(h.sampling_rate), target_sr=output_sr, res_type="soxr_vhq"))
+                        else:
+                            y_audio = y[i_x][0]
                         sw.add_audio(
                             f"training_input/y_{i_x}",
-                            y[i_x][0],
+                            y_audio,
                             steps,
-                            h.sampling_rate,
+                            output_sr,
                         )
 
                     # Seen and unseen speakers validation loops

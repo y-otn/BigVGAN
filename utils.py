@@ -6,10 +6,10 @@ import os
 import matplotlib
 import torch
 from torch.nn.utils import weight_norm
+import librosa
 
 matplotlib.use("Agg")
 import matplotlib.pylab as plt
-from meldataset import MAX_WAV_VALUE
 from scipy.io.wavfile import write
 
 
@@ -92,8 +92,9 @@ def scan_checkpoint(cp_dir, prefix, renamed_file=None):
     return None
 
 
-def save_audio(audio, path, sr):
-    # wav: torch with 1d shape
-    audio = audio * MAX_WAV_VALUE
-    audio = audio.cpu().numpy().astype("int16")
-    write(path, sr, audio)
+def save_audio(audio, path, sr, output_sr=None):
+    audio_np = audio.cpu().numpy()
+    if output_sr is not None and sr != output_sr:
+        audio_np = librosa.resample(audio_np, orig_sr=float(sr), target_sr=output_sr, res_type="soxr_vhq")
+        sr = output_sr
+    write(path, sr, audio_np)
